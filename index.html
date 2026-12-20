@@ -282,7 +282,7 @@ const SLOT={r1:'R1',r2:'R2',c:'C',i:'I',n:'INS'};
 const cv=(p,k)=>{const v=p[k];if(v===''||v==null)return '';const u=p[k+'U'];return u==='Feet'?+(v*0.3048).toFixed(2):u==='Sq.ft'?+(v*0.092903).toFixed(2):v};
 function saveBlob(name,blob){const a2=document.createElement('a');a2.href=URL.createObjectURL(blob);a2.download=name;document.body.appendChild(a2);a2.click();a2.remove();st('Downloaded '+name)}
 
-function xlsxLoad(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src='xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>no(new Error('Could not load the Excel library. Check the connection.'));document.head.appendChild(s)})}
+function xlsxLoad(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src='xlsx.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>no(new Error('Could not load the Excel library. Check the connection.'));document.head.appendChild(s)})}
 async function xlsxOut(scope){const X=await xlsxLoad(),wb=X.utils.book_new();
  const ds=scope==='one'?[doc]:Object.values(all).sort((x,y)=>x.sr-y.sr);
  if(scope==='one'){const d=doc,c=d.col;
