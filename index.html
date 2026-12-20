@@ -130,7 +130,8 @@ let CAND=null;fetch('candidates.json').then(r=>r.json()).then(j=>{CAND=j;if(cur)
 const cd=()=>CAND&&cur?CAND[cur[0]]:null;
 const gm=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${+la},${+lo}`;
 function dirUrl(g,L){if(!L.length)return '';const pts=L.map(x=>(+x[3])+','+(+x[4]));return `https://www.google.com/maps/dir/?api=1&origin=${+g[0]},${+g[1]}&destination=${pts[pts.length-1]}&waypoints=${encodeURIComponent(pts.slice(0,-1).join('|'))}&travelmode=walking`}
-function pre(k){const c=cd();return c?(k==='i'?c.I:k==='n'?c.N:null):null}
+function pre(k){const c=cd(),base=c?(k==='i'?c.I:k==='n'?c.N:null):null,ex=(EXTRA[cur&&cur[0]]||{})[k]||[];return ex.length?(base||[]).concat(ex):base}
+let EXTRA={};
 let db=null,assets=null,sample=null,downloads=null,user=null,cur=null,doc=null,tab='col',all={},saveT=null,saving=Promise.resolve();
 const st=t=>{const e=$('#st');e.textContent=t;e.classList.add('on');clearTimeout(st.t);st.t=setTimeout(()=>e.classList.remove('on'),2200)};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -180,6 +181,21 @@ async function dayPlanView(){const a=auth();cur=null;doc=null;$('#tabs').innerHT
    $('#psend').onclick=async()=>{$('#pmsg').textContent='Saving and sending…';try{await post({action:'schedSave',date:d,plans:collect()});const r=await post({action:'schedSend',date:d});$('#pmsg').textContent='Emailed '+r.sent+' surveyor(s).'}catch(e){$('#pmsg').textContent='Not sent: '+e.message}}}};
  draw()}
 $('#dayplan').addEventListener('click',()=>{$('#list').hidden=true;dayPlanView()});
+
+/* Field-team input: feedback and better candidate properties. Kept in an outbox on the phone until the server accepts them. */
+const outbox=()=>LS.get('outbox')||[];
+function queueOut(o){const L=outbox();L.push({...o,id:Date.now()+'-'+Math.random().toString(36).slice(2,8),t:new Date().toISOString()});LS.set('outbox',L);flushOut()}
+async function flushOut(){if(!API||!tok()||!navigator.onLine)return;let L=outbox();for(const o of [...L]){try{await post(o);L=L.filter(x=>x.id!==o.id);LS.set('outbox',L)}catch(e){break}}}
+async function loadExtra(){if(!API||!tok())return;try{const r=await fetch(API+'?action=extra&token='+encodeURIComponent(tok()));const j=await r.json();if(j&&!Array.isArray(j)&&!j.error&&!j.ok){EXTRA=j;LS.set('extra',j)}}catch(_){}}
+function sugHtml(){const d=P.find(x=>x[0]===tab);return `<div class="card"><h2>Know a better ${esc(d[2].toLowerCase())} property here?</h2><p class="mut">Suggest it for this colony's shortlist. The admin reviews it; once accepted it appears in the pick list for everyone.</p>
+ <div class="f"><label for="sg_n">Property name</label><input id="sg_n" placeholder="e.g. Sharma Industries, DPS Rohini"></div><div class="f"><label for="sg_t">Type</label><input id="sg_t" placeholder="e.g. auto workshop, primary school"></div>
+ <div class="f"><label for="sg_a">Address</label><input id="sg_a"></div><div class="f"><label for="sg_r">Why is it better?</label><input id="sg_r" placeholder="e.g. inside the colony, owner talks to us"></div>
+ <button id="sg_go" type="button">Send suggestion (uses this property's GPS point if set)</button><div class="n" id="sg_m"></div></div>`}
+function sugBind(){const b=$('#sg_go');if(!b)return;b.onclick=()=>{const p=doc.p[tab],n=$('#sg_n').value.trim();if(!n){$('#sg_m').textContent='Add the property name first.';return}
+ queueOut({action:'suggest',sr:doc.sr,colony:doc.colony,slot:tab,name:n,type:$('#sg_t').value.trim(),addr:$('#sg_a').value.trim(),reason:$('#sg_r').value.trim(),lat:p.lat||'',lng:p.lng||''});
+ ['sg_n','sg_t','sg_a','sg_r'].forEach(i=>$('#'+i).value='');$('#sg_m').textContent='Thanks. Suggestion saved; it goes to the admin when online.'}}
+function fbOpen(){const o=$('#fb');if(o){o.remove();return}document.body.insertAdjacentHTML('beforeend',`<div id="fb" style="position:fixed;inset:auto 0 0 0;z-index:30;background:var(--bg);border-top:2px solid var(--acc);padding:12px;box-shadow:0 -4px 16px rgba(0,0,0,.2)"><div style="max-width:640px;margin:auto"><h2 style="margin:0 0 6px">Feedback on the app</h2><p class="mut" style="margin:0 0 6px">A problem, a missing option, an idea. It goes to the admin with your name and this screen.</p><textarea id="fb_t" rows="4" style="width:100%"></textarea><div class="row" style="margin-top:6px"><button class="p" id="fb_s">Send</button><button id="fb_c">Close</button></div><div class="n" id="fb_m"></div></div></div>`);
+ $('#fb_c').onclick=()=>$('#fb').remove();$('#fb_s').onclick=()=>{const t=$('#fb_t').value.trim();if(!t)return;queueOut({action:'feedback',text:t,screen:cur?(tab==='col'?'Colony':(P.find(x=>x[0]===tab)||[0,tab])[1]):'Home',colony:cur?cur[0]+' '+cur[2]:''});$('#fb_t').value='';$('#fb_m').textContent='Thanks, sent. You can add more.'}}
 const LS={get(k){try{return JSON.parse(localStorage.getItem('nbcc.'+k))}catch(_){return null}},set(k,v){try{localStorage.setItem('nbcc.'+k,JSON.stringify(v))}catch(_){}}};
 function place(){LS.set('place',cur?{sr:cur[0],tab,y:scrollY}:null)}
 const XA='XECUTE Businesses (OPC) Private Limited',scrub=d=>{if(d&&d.col&&/vestian/i.test(d.col.agency||''))d.col.agency=XA;return d};
@@ -215,7 +231,7 @@ function render(){meta();tabs();todo();const m=$('#m');if(!cur)return;
   <div class="f"><label>Lat / Long (mandatory)</label><div class="row"><input id="lat" data-k="lat" inputmode="decimal" placeholder="Latitude" value="${esc(p.lat||'')}"><input id="lng" data-k="lng" inputmode="decimal" placeholder="Longitude" value="${esc(p.lng||'')}"></div>
   <div class="row" style="margin-top:6px"><button class="p" data-act="gps">Use my location (GPS)</button><input id="paste" placeholder="or paste coordinates / Maps link"></div>
   <div class="n">Taking a photo also records the GPS point. Stand at the plot's gate for best accuracy. ${p.lat?`Source: ${esc(p.gpsSrc||'typed')}. <a href="https://www.google.com/maps?q=${+p.lat},${+p.lng}">Check on map</a>`:''}</div></div>
-  ${PF.filter(f=>(f[0]!=='subst'||['c','i','n'].includes(tab))&&(f[0]!=='indType'||tab==='i')&&(f[0]!=='instType'||tab==='n')).map(f=>field(f,p,'p_')).join('')}</div>`;bind(p)}
+  ${PF.filter(f=>(f[0]!=='subst'||['c','i','n'].includes(tab))&&(f[0]!=='indType'||tab==='i')&&(f[0]!=='instType'||tab==='n')).map(f=>field(f,p,'p_')).join('')}</div>${sugHtml()}`;bind(p);sugBind()}
  else if(tab==='plan')planView();else{expView();teamView()}}
 function bind(obj){$('#m').querySelectorAll('[data-k]').forEach(e=>e.addEventListener('change',()=>{obj[e.dataset.k]=e.value;const o=e.parentNode.querySelector(`[data-oth="${e.dataset.k}"]`);if(o)o.hidden=e.value!=='Other';queue()}));
  $('#m').querySelectorAll('[data-b]').forEach(e=>e.addEventListener('change',()=>{doc.brokers[+e.dataset.i][e.dataset.b]=e.value;queue()}));
@@ -497,14 +513,14 @@ function save(){const d=structuredClone(doc);db.doc('surveys/c'+d.sr).set(d).the
 all=LS.get('all')||{};Object.values(all).forEach(scrub);
 {const pl=LS.get('place');if(pl&&pl.sr){open(pl.sr,pl.tab);requestAnimationFrame(()=>scrollTo(0,pl.y||0))}}
 function gate(on){$('#gate').hidden=!on;if(on)setTimeout(()=>$('#lu').focus(),50);who()}
-function who(){const a=auth();$('#who').innerHTML=a.user?`Signed in as <b>${esc(a.user)}</b> (${esc(a.role)}) · <button id="out" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Sign out</button>${a.role==='test'?' · Test login: entries go to TEST tabs':''}${a.role==='viewer'?' · View only: changes are not sent':''}`:'';const o=$('#out');if(o)o.onclick=()=>{LS.set('auth',null);gate(true)}}
+function who(){const a=auth();$('#who').innerHTML=a.user?`Signed in as <b>${esc(a.user)}</b> (${esc(a.role)}) · <button id="fbb" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Feedback</button> <button id="out" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Sign out</button>${a.role==='test'?' · Test login: entries go to TEST tabs':''}${a.role==='viewer'?' · View only: changes are not sent':''}`:'';const fb=$('#fbb');if(fb)fb.onclick=fbOpen;const o=$('#out');if(o)o.onclick=()=>{LS.set('auth',null);gate(true)}}
 $('#loginf').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter||$('#loginf button');b.disabled=true;$('#lerr').textContent='';
  try{if(!API)throw new Error('App not connected to the Sheet yet');const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'login',user:$('#lu').value,pass:$('#lp').value})});const j=await r.json();if(j.error)throw new Error(j.error);
   if(auth().user&&auth().user!==j.user){all={};LS.set('all',{});dirty.clear();LS.set('dirty',[])}
-  LS.set('auth',{token:j.token,user:j.user,role:j.role,lead:!!j.lead});$('#lp').value='';gate(false);pull();kick();loadPlan()}
+  LS.set('auth',{token:j.token,user:j.user,role:j.role,lead:!!j.lead});$('#lp').value='';gate(false);pull();kick();loadPlan();loadExtra();flushOut()}
  catch(err){$('#lerr').textContent=err.message==='Failed to fetch'?'No connection. Try again when online.':err.message}b.disabled=false});
 gate(!tok());
-status();pull();setInterval(pull,60000);kick();loadPlan();
+EXTRA=LS.get('extra')||{};status();pull();setInterval(()=>{pull();flushOut()},60000);kick();loadPlan();loadExtra();flushOut();
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
