@@ -269,7 +269,7 @@ Return JSON array only: [{"type":"Commercial|Industrial|Institutional","sub":"on
  catch(err){st('Suggestion failed: '+(err.message||err.code));b.disabled=false;b.textContent='More ideas (AI, proposed)'}}
 // export
 function expView(){const n=Object.keys(all).length;$('#m').innerHTML=`<div class="card"><h2>Export</h2><p class="mut">${n} colonies started by the team. CSV opens in Excel. Colony-wise follows Annexure II order, property-wise follows Annexure III, with lat/long and photo links.</p>
- <h2 style="margin-top:4px">Excel (Survey Excel v1 layout)</h2><div class="row"><button class="p" data-act="xl1">This colony: submission workbook</button><button class="p" data-act="xlall">All colonies: Annexure II + III</button></div><p class="mut">The colony workbook has Colony Data, Properties, Annexure II and Annexure III sheets, like Survey Excel v1. Feet and sq ft are converted to metres and sq m in the Annexure sheets.</p><h2>NIQ format (CSV)</h2><div class="row"><button class="p" data-act="an2">Annexure II (colony-wise)</button><button class="p" data-act="an3">Annexure III (land parcels)</button></div><p class="mut">Columns in the exact order of the NIQ annexures. Fill the hard-copy forms as usual; these files save retyping.</p><h2>Working tables</h2><div class="row"><button data-act="csv1">Colony-wise CSV</button><button data-act="csv2">Property-wise CSV</button><button data-act="csv3">Broker-wise CSV</button></div><p class="mut" id="expn"></p><textarea id="csvout" hidden readonly style="min-height:160px"></textarea></div>`}
+ <h2 style="margin-top:4px">Excel (Survey Excel v1 layout)</h2><div class="row"><button class="p" data-act="xl1">This colony: submission workbook</button><button class="p" data-act="xlall">All colonies: Annexures + QC</button></div><p class="mut">Colony workbook: map with P1–P5 pins, Colony Data, Properties, Annexure II and III (NIQ columns), photo thumbnails, QC check, broker rates and survey log. Feet and sq ft are converted in the Annexure sheets. All-colonies file: Annexure II and III, QC check and survey log.</p><h2>NIQ format (CSV)</h2><div class="row"><button class="p" data-act="an2">Annexure II (colony-wise)</button><button class="p" data-act="an3">Annexure III (land parcels)</button></div><p class="mut">Columns in the exact order of the NIQ annexures. Fill the hard-copy forms as usual; these files save retyping.</p><h2>Working tables</h2><div class="row"><button data-act="csv1">Colony-wise CSV</button><button data-act="csv2">Property-wise CSV</button><button data-act="csv3">Broker-wise CSV</button></div><p class="mut" id="expn"></p><textarea id="csvout" hidden readonly style="min-height:160px"></textarea></div>`}
 const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 function rowsFor(a,ds){let rows,name;
  if(a==='csv1'){rows=[['Sr','Colony','Cluster',...CFD.map(f=>f[1]),'Brokers consulted','Broker names / mobiles','Entrance photos']];ds.forEach(d=>rows.push([d.sr,d.colony,d.cluster,...CFD.map(f=>d.col[f[0]]==='Other'?'Other: '+(d.col[f[0]+'Other']||''):d.col[f[0]]),(d.brokers||[]).length,(d.brokers||[]).map(b=>(b.name||b.firm||'?')+' '+(b.mob||'')).join('; '),(d.colPhotos||[]).map(p=>(p.url||'')).join(' ')]));name='colony-wise.csv'}
@@ -282,27 +282,116 @@ const SLOT={r1:'R1',r2:'R2',c:'C',i:'I',n:'INS'};
 const cv=(p,k)=>{const v=p[k];if(v===''||v==null)return '';const u=p[k+'U'];return u==='Feet'?+(v*0.3048).toFixed(2):u==='Sq.ft'?+(v*0.092903).toFixed(2):v};
 function saveBlob(name,blob){const a2=document.createElement('a');a2.href=URL.createObjectURL(blob);a2.download=name;document.body.appendChild(a2);a2.click();a2.remove();st('Downloaded '+name)}
 
-function xlsxLoad(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src='xlsx.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>no(new Error('Could not load the Excel library. Check the connection.'));document.head.appendChild(s)})}
-async function xlsxOut(scope){const X=await xlsxLoad(),wb=X.utils.book_new();
+function xlsxLoad(){return window.ExcelJS?Promise.resolve(window.ExcelJS):new Promise((ok,no)=>{const s=document.createElement('script');s.src='exceljs.min.js';s.onload=()=>ok(window.ExcelJS);s.onerror=()=>no(new Error('Could not load the Excel library. Check the connection.'));document.head.appendChild(s)})}
+const XL={hdr(ws,row){const r=ws.getRow(row);r.font={bold:true,color:{argb:'FFFFFFFF'}};r.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF111111'}};r.alignment={vertical:'middle',wrapText:true}},
+ title(ws,t,sub){ws.addRow(['NBCC LAND MARKET SURVEY, DELHI']).font={bold:true,size:14};ws.addRow([t]).font={bold:true,size:12};if(sub)ws.addRow([sub]).font={italic:true,color:{argb:'FF555555'}};ws.addRow([])},
+ link(u,t){return u?{text:t||u,hyperlink:u}:''},
+ fill(c,argb){c.fill={type:'pattern',pattern:'solid',fgColor:{argb}}}};
+const dist=(a,b,c,d)=>Math.round(6371000*Math.hypot((d-b)*Math.PI/180*Math.cos(a*Math.PI/180),(c-a)*Math.PI/180));
+const median=a=>{a=a.map(Number).filter(x=>x>0).sort((x,y)=>x-y);if(!a.length)return null;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+function loadImg(src){return new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src})}
+async function mapPng(d){
+ const cc=CAND&&CAND[d.sr]?CAND[d.sr].g:null;const pins=P.map(([k],i)=>({k,lab:['P1 R1','P2 R2','P3 C','P4 I','P5 INS'][i],la:+d.p[k].lat,lo:+d.p[k].lng})).filter(p=>p.la&&p.lo);
+ const pts=[...pins.map(p=>[p.la,p.lo])];if(cc)pts.push([cc[0],cc[1]]);if(!pts.length)return null;
+ const W=1000,H=700,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ let la0=Math.min(...pts.map(p=>p[0])),la1=Math.max(...pts.map(p=>p[0])),lo0=Math.min(...pts.map(p=>p[1])),lo1=Math.max(...pts.map(p=>p[1]));
+ const pad=0.004;la0-=pad;la1+=pad;lo0-=pad;lo1+=pad;
+ // zoom for OSM tiles
+ const lx=lo=>(lo+180)/360,ly=la=>{const s=Math.sin(la*Math.PI/180);return 0.5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+ let z=17;while(z>10&&((lx(lo1)-lx(lo0))*256*2**z>W*0.9||(ly(la0)-ly(la1))*256*2**z>H*0.9))z--;
+ const cx=(lx(lo0)+lx(lo1))/2*256*2**z,cy=(ly(la0)+ly(la1))/2*256*2**z;
+ const X=lo=>lx(lo)*256*2**z-cx+W/2,Y=la=>ly(la)*256*2**z-cy+H/2;
+ g.fillStyle='#eef0f2';g.fillRect(0,0,W,H);let tiles=false;
+ if(typeof thumb==='function'){const t0x=Math.floor((cx-W/2)/256),t1x=Math.floor((cx+W/2)/256),t0y=Math.floor((cy-H/2)/256),t1y=Math.floor((cy+H/2)/256),jobs=[];
+  for(let tx=t0x;tx<=t1x;tx++)for(let ty=t0y;ty<=t1y;ty++)jobs.push(loadImg(`https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`).then(im=>{if(im){g.drawImage(im,tx*256-cx+W/2,ty*256-cy+H/2);tiles=true}}));
+  await Promise.all(jobs)}
+ if(!tiles){g.strokeStyle='#d6d9dd';g.lineWidth=1;for(let x=0;x<W;x+=50){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}for(let y=0;y<H;y+=50){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  const cd=CAND&&CAND[d.sr];if(cd){g.fillStyle='#9aa0a6';[...cd.I,...cd.N].forEach(x=>{g.beginPath();g.arc(X(x[4]),Y(x[3]),4,0,7);g.fill()})}}
+ if(cc){g.strokeStyle='#111';g.lineWidth=2;g.setLineDash([6,5]);pins.forEach(p=>{g.beginPath();g.moveTo(X(cc[1]),Y(cc[0]));g.lineTo(X(p.lo),Y(p.la));g.stroke()});g.setLineDash([]);
+  g.fillStyle='#111';g.beginPath();g.arc(X(cc[1]),Y(cc[0]),8,0,7);g.fill();g.font='bold 16px sans-serif';g.fillText('Colony centre',X(cc[1])+12,Y(cc[0])+5)}
+ pins.forEach(p=>{const x=X(p.lo),y=Y(p.la);g.fillStyle='#c2410c';g.beginPath();g.arc(x,y,14,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke();
+  g.font='bold 15px sans-serif';const w=g.measureText(p.lab).width;g.fillStyle='rgba(255,255,255,.92)';g.fillRect(x+16,y-12,w+10,24);g.fillStyle='#111';g.fillText(p.lab,x+21,y+6)});
+ // scale bar + north
+ const mpp=156543.03*Math.cos(((la0+la1)/2)*Math.PI/180)/2**z,steps=[50,100,200,500,1000,2000],sb=steps.find(s=>s/mpp>120)||2000,px=sb/mpp;
+ g.fillStyle='rgba(255,255,255,.9)';g.fillRect(16,H-56,px+90,40);g.fillStyle='#111';g.fillRect(26,H-34,px,6);g.font='14px sans-serif';g.fillText(sb>=1000?sb/1000+' km':sb+' m',px+34,H-26);
+ g.beginPath();g.moveTo(W-40,20);g.lineTo(W-52,52);g.lineTo(W-28,52);g.closePath();g.fill();g.font='bold 16px sans-serif';g.fillText('N',W-46,72);
+ g.font='12px sans-serif';g.fillStyle='rgba(255,255,255,.9)';const att=tiles?'Map © OpenStreetMap contributors':'Schematic: pins from surveyor GPS; grey dots = desk shortlist';g.fillRect(W-g.measureText(att).width-20,H-24,g.measureText(att).width+16,20);g.fillStyle='#333';g.fillText(att,W-g.measureText(att).width-12,H-10);
+ return {b64:c.toDataURL('image/png').split(',')[1],tiles,pins,cc}}
+async function photoJpeg(ph){let blob=null;try{if(typeof thumb==='function'){const u=await thumb(ph.id);if(u)blob=await (await fetch(u)).blob()}else if(ph.id){blob=await (await fetch('/_blob/'+ph.id)).blob()}}catch(_){}
+ if(!blob)return null;const u=URL.createObjectURL(blob),im=await loadImg(u);URL.revokeObjectURL(u);if(!im)return null;const s=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,im.width*s|0);c.height=Math.max(1,im.height*s|0);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return {b64:c.toDataURL('image/jpeg',.8).split(',')[1],w:c.width,h:c.height}}
+function qcRows(d){const out=[],c=d.col,cc=CAND&&CAND[d.sr]?CAND[d.sr].g:null;
+ const add=(where,check,status,detail)=>out.push([d.sr,d.colony,where,check,status,detail||'']);
+ [['rRes','Residential land rate'],['rCom','Commercial land rate'],['rInd','Industrial land rate'],['rInst','Institutional land rate'],['surveyor','Surveyor'],['date','Survey date'],['evid','Evidence base']].forEach(([k,l])=>add('Colony',l,c[k]?'OK':'MISSING'));
+ const nb=(d.brokers||[]).length;add('Colony','Brokers consulted',nb>=2?'OK':nb?'CHECK':'MISSING',nb+' broker(s); aim for 2 or more');
+ add('Colony','Hard-copy form completed',c.hard==='Yes'?'OK':'CHECK',c.hard||'not marked');
+ add('Colony','Entrance photo',(d.colPhotos||[]).length?'OK':'MISSING');
+ P.forEach(([k,l])=>{const p=d.p[k];const w=l;
+  [['plot','Plot no.'],['street','Street type'],['width','Street width'],['use','Land use'],['cur','Current use'],['ptype','Property type']].forEach(([f,lb])=>add(w,lb,p[f]?'OK':'MISSING'));
+  if(!(p.lat&&p.lng))add(w,'Location','MISSING');
+  else{const la=+p.lat,lo=+p.lng;if(la<28.38||la>28.9||lo<76.8||lo>77.4)add(w,'Location','CHECK','outside Delhi');
+   else if((p.gpsSrc||'').startsWith('map'))add(w,'Location','CHECK','desk map point, not confirmed on site');
+   else if(cc){const m=dist(cc[0],cc[1],la,lo);add(w,'Location',m>1000?'CHECK':'OK',m+' m from colony centre'+(m>1000?' (check it is inside the colony)':''))}
+   else add(w,'Location','OK',p.gpsSrc||'')}
+  ['plot','front'].forEach(kd=>add(w,kd==='plot'?'Photo with plot no.':'Zoom-out front view',(p.photos||[]).some(x=>x.kind===kd)?'OK':'MISSING'));
+  const a=+p.askRate,m=+p.mktRate,ci=+p.circleRate;
+  if(m&&a){const r=m/a;add(w,'Market vs asking rate',r>1.05||r<0.6?'CHECK':'OK',`market is ${Math.round(r*100)}% of asking`)}
+  if(m&&ci)add(w,'Market vs circle rate',m<ci?'CHECK':'OK',`market is ${Math.round(m/ci*100)}% of circle rate`);
+  ['front','depth','area','bua','metro','park'].forEach(f=>{if(p[f]&&/Feet|Sq\.ft/.test(p[f+'U']||''))add(w,f+' unit','NOTE','entered in '+p[f+'U']+', converted in Annexure III')});
+  if(p.subst&&p.subst!=='Not needed')add(w,'Use not present','NOTE',p.subst+' covered in place of '+p.use)});
+ return out}
+function rateRows(d){const keys=BF.filter(f=>f[2]==='n');const bs=d.brokers||[];
+ return keys.map(([k,l])=>{const v=bs.map(b=>+b[k]||null),ok=v.filter(Boolean),md=median(ok),lo=ok.length?Math.min(...ok):null,hi=ok.length?Math.max(...ok):null,ad=+d.col[k]||null;
+  return [l,...v.map(x=>x??''),md??'',lo??'',hi??'',md&&hi?Math.round((hi-lo)/md*100)+'%':'',ad??'',ad&&md?Math.round((ad/md-1)*100)+'%':'']})}
+async function xlsxOut(scope){const EJ=await xlsxLoad();st('Building Excel…');const wb=new EJ.Workbook();wb.creator='Xecute colony survey app';wb.created=new Date();
  const ds=scope==='one'?[doc]:Object.values(all).sort((x,y)=>x.sr-y.sr);
+ const plainSheet=(name,rows,widths,head=0)=>{const ws=wb.addWorksheet(name,{views:[{state:'frozen',ySplit:head+1}]});rows.forEach(r=>ws.addRow(r.map(x=>x===undefined||x===null?'':x)));XL.hdr(ws,head+1);(widths||[]).forEach((w,i)=>ws.getColumn(i+1).width=w);return ws};
+ const qcFill=ws=>ws.eachRow((r,i)=>{if(i<2)return;const c=r.getCell(5);const col={OK:'FFD9F2E3',MISSING:'FFF9D3D3',CHECK:'FFFFE8C2',NOTE:'FFE3E8F0'}[c.value];if(col)XL.fill(c,col)});
  if(scope==='one'){const d=doc,c=d.col;
-  const cd=[['NBCC LAND MARKET SURVEY, DELHI'],['COLONY DATA'],[],['#','Field','Value']];let n=0;
-  cd.push([++n,'Colony Sr. No',d.sr]);cd.push([++n,'Colony Name',d.colony]);
-  CF.forEach(f=>{if(f[3]&&f[3].t==='h'){cd.push([]);cd.push([f[1].toUpperCase()]);return}cd.push([++n,f[1],ov(c,f[0])])});
+  // 1 Colony Map
+  const m=wb.addWorksheet('1 Colony Map');XL.title(m,'COLONY MAP & PROPERTY LOCATIONS',`Colony ${d.sr} · ${d.colony} · Ward ${d.ward}`);
+  m.getColumn(1).width=12;m.getColumn(2).width=16;m.getColumn(3).width=26;m.getColumn(4).width=13;m.getColumn(5).width=13;m.getColumn(6).width=14;m.getColumn(7).width=18;m.getColumn(8).width=22;
+  m.addRow(['Boundary source',ov(c,'bnd'),c.bndRef||'']);m.addRow([]);
+  const hr=m.addRow(['Marker','Land use','Property / Plot No','Latitude','Longitude','From centre (m)','GPS source','Google Maps']);XL.hdr(m,hr.number);
+  const mp=await mapPng(d).catch(()=>null);
+  P.forEach(([k,l],i)=>{const p=d.p[k];const cc=mp&&mp.cc;m.addRow([['P1 R1','P2 R2','P3 C','P4 I','P5 INS'][i],p.subst&&p.subst!=='Not needed'?p.subst:p.use,p.plot||'',p.lat?+p.lat:'',p.lng?+p.lng:'',cc&&p.lat?dist(cc[0],cc[1],+p.lat,+p.lng):'',p.gpsSrc||'',p.lat?XL.link(gm(p.lat,p.lng),'Open map'):''])});
+  if(mp){const id=wb.addImage({base64:mp.b64,extension:'png'});const r0=m.rowCount+1;m.addRow([]);m.addImage(id,{tl:{col:0,row:r0},ext:{width:800,height:560}})}
+  else{m.addRow([]);m.addRow(['No locations yet: the map appears once properties have lat/long.'])}
+  // 2 Colony Data
+  const cd=[['#','Field','Value']];let n=0;cd.push([++n,'Colony Sr. No',d.sr]);cd.push([++n,'Colony Name',d.colony]);
+  CF.forEach(f=>{if(f[3]&&f[3].t==='h'){cd.push(['',f[1].toUpperCase(),''] );return}cd.push([++n,f[1],ov(c,f[0])])});
   cd.push([++n,'Brokers consulted',(d.brokers||[]).map(b=>[b.name,b.firm,b.mob].filter(Boolean).join(' ')).join('; ')]);
   cd.push([++n,'Photo of Colony: Entrance',(d.colPhotos||[]).length?'Taken':'Not taken']);
-  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(cd),'2 Colony Data');
-  const pr=[['NBCC LAND MARKET SURVEY, DELHI'],['PROPERTIES P1 – P5'],[],['#','Field','P1 R1','P2 R2','P3 C','P4 I','P5 INS']];n=0;
-  pr.push([++n,'Latitude',...P.map(([k])=>d.p[k].lat||'')]);pr.push([++n,'Longitude',...P.map(([k])=>d.p[k].lng||'')]);
-  PF.forEach(f=>{if(f[3]&&f[3].t==='h'){pr.push([]);pr.push([f[1].toUpperCase()]);return}pr.push([++n,f[1]+(f[3]&&f[3].u?' (as entered)':''),...P.map(([k])=>{const p=d.p[k];return (ov(p,f[0])??'')+(f[3]&&f[3].u&&p[f[0]]?' '+(p[f[0]+'U']||f[3].u[0]):'')})])});
+  const s2=plainSheet('2 Colony Data',cd,[6,52,48]);s2.eachRow(r=>{if(r.getCell(1).value===''&&r.getCell(2).value)r.font={bold:true}});
+  // 3 Properties
+  const pr=[['#','Field','P1 R1','P2 R2','P3 C','P4 I','P5 INS']];n=0;
+  pr.push([++n,'Latitude',...P.map(([k])=>d.p[k].lat?+d.p[k].lat:'')]);pr.push([++n,'Longitude',...P.map(([k])=>d.p[k].lng?+d.p[k].lng:'')]);
+  PF.forEach(f=>{if(f[3]&&f[3].t==='h'){pr.push(['',f[1].toUpperCase()]);return}if(['indType','instType','subst'].includes(f[0])&&!P.some(([k])=>d.p[k][f[0]]))return;
+   pr.push([++n,f[1],...P.map(([k])=>{const p=d.p[k],v=ov(p,f[0]);return v===''?'':(f[3]&&f[3].u?v+' '+(p[f[0]+'U']||f[3].u[0]):v)})])});
   pr.push([++n,'Photo with plot no.',...P.map(([k])=>(d.p[k].photos||[]).some(x=>x.kind==='plot')?'Taken':'')]);
   pr.push([++n,'Zoom-out front view',...P.map(([k])=>(d.p[k].photos||[]).some(x=>x.kind==='front')?'Taken':'')]);
-  pr.push([++n,'Photo file names / Drive link',...P.map(([k])=>(d.p[k].photos||[]).map(plink).filter(Boolean).join(' '))]);
-  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(pr),'3 Properties')}
- X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(annex('an2',ds)),(scope==='one'?'4 ':'')+'Annexure II');
- X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(annex('an3',ds)),(scope==='one'?'5 ':'')+'Annexure III');
- const out=X.write(wb,{bookType:'xlsx',type:'array'}),blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
- const name=scope==='one'?`NBCC Survey - Colony ${doc.sr} ${doc.colony.replace(/[^A-Za-z0-9 ]/g,'').trim()}.xlsx`:'NBCC Survey - All colonies (Annexure II and III).xlsx';
+  const s3=plainSheet('3 Properties',pr,[6,44,24,24,24,24,24]);s3.eachRow(r=>{if(r.getCell(1).value===''&&r.getCell(2).value)r.font={bold:true}});
+  // Annexures (exact NIQ columns)
+  plainSheet('4 Annexure II',annex('an2',ds),Array(24).fill(18));
+  plainSheet('5 Annexure III',annex('an3',ds),Array(36).fill(16));
+  // 6 Photos
+  const ph=wb.addWorksheet('6 Photos');XL.title(ph,'PHOTOS','Thumbnails from this phone. Full-size photos are in the Drive link.');
+  const h6=ph.addRow(['Property','Type','Taken at','GPS','Drive link','Thumbnail']);XL.hdr(ph,h6.number);[14,14,18,24,16,46].forEach((w,i)=>ph.getColumn(i+1).width=w);
+  const list=[...(d.colPhotos||[]).map(x=>['Colony entrance',x]),...P.flatMap(([k,l])=>(d.p[k].photos||[]).map(x=>[l,x]))];
+  for(const [where,x] of list){const r=ph.addRow([where,x.kind==='plot'?'Plot no.':x.kind==='front'?'Front view':'Photo',(x.t||'').replace('T',' ').slice(0,16),x.lat?x.lat+', '+x.lng:'',x.url?XL.link(x.url,'Open'):'']);
+   const j=await photoJpeg(x);if(j){r.height=130;const id=wb.addImage({base64:j.b64,extension:'jpeg'});const s=Math.min(1,165/j.h);ph.addImage(id,{tl:{col:5,row:r.number-1},ext:{width:j.w*s,height:j.h*s}})}else r.getCell(6).value='(photo not on this phone)'}
+  // 7 QC
+  const q=plainSheet('7 QC Check',[['Sr','Colony','Where','Check','Status','Detail'],...qcRows(d)],[6,24,16,30,11,52]);qcFill(q);
+  // 8 Rates
+  const bs=d.brokers||[];plainSheet('8 Rates',[['Rate line',...bs.map((b,i)=>b.name||b.firm||'Broker '+(i+1)),'Median','Low','High','Spread','Adopted (colony)','Adopted vs median'],...rateRows(d)],[34,...bs.map(()=>16),12,12,12,10,16,16]);
+  // 9 Survey log
+  plainSheet('9 Survey Log',[['Item','Surveyor','Survey date','Last edited','GPS source','Photos'],['Colony',ov(c,'surveyor'),c.date||'',(d.upd||'').replace('T',' ').slice(0,16),'',(d.colPhotos||[]).length],...P.map(([k,l])=>{const p=d.p[k],t=(p.photos||[]).map(x=>x.t).sort()[0];return [l,ov(c,'surveyor'),c.date||'',t?'first photo '+t.replace('T',' ').slice(0,16):'',p.gpsSrc||'',(p.photos||[]).length]})],[16,20,14,30,30,8]);
+ }else{
+  plainSheet('Annexure II',annex('an2',ds),Array(24).fill(18));plainSheet('Annexure III',annex('an3',ds),Array(36).fill(16));
+  const q=plainSheet('QC Check',[['Sr','Colony','Where','Check','Status','Detail'],...ds.flatMap(qcRows)],[6,24,16,30,11,52]);qcFill(q);
+  plainSheet('Survey Log',[['Sr','Colony','Surveyor','Survey date','Last edited','Properties located','Photos'],...ds.map(d=>[d.sr,d.colony,ov(d.col,'surveyor'),d.col.date||'',(d.upd||'').replace('T',' ').slice(0,16),P.filter(([k])=>d.p[k].lat).length,(d.colPhotos||[]).length+P.reduce((s,[k])=>s+(d.p[k].photos||[]).length,0)])],[6,26,20,14,18,12,8]);
+ }
+ const buf=await wb.xlsx.writeBuffer(),blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ const name=scope==='one'?`NBCC Survey - Colony ${doc.sr} ${doc.colony.replace(/[^A-Za-z0-9 ]/g,'').trim()}.xlsx`:'NBCC Survey - All colonies.xlsx';
  saveBlob(name,blob)}
 function annex(a,ds){
  if(a==='an2'){const H=['Colony Sr. No.','Visit No.','Colony ID','Colony name','Sub-division (SDO)','Ward name','Ward No.','MCD zone','Revenue district','DDA planning zone','Circle rate category','Settlement typology','Road Category','Residential market rate (INR/sq m)','Commercial market rate (INR/sq m)','Industrial market rate (INR/sq m)','Public utility / institutional type','Public utility market rate (INR/sq m)','Conveyance deed applicable?','Evidence base','Evidence reference / details','Survey agency','Survey date','Remarks'];
