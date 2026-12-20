@@ -153,7 +153,7 @@ async function loadPlan(){try{const r=await fetch('schedule.json?'+Date.now());i
  if(API&&tok())for(const d of [today(),tmrw()]){try{const r=await fetch(API+'?action=sched&date='+d+'&token='+encodeURIComponent(tok()));const j=await r.json();if(j&&j.plans)myPlan[d]=j}catch(_){}}
  todo()}
 function cName(sr){const c=C.find(x=>x[0]===+sr);return c?c[2]:''}
-function todo(){const el=$('#todo');if(!el)return;if(cur||!auth().user){el.innerHTML='';return}
+function todo(){const el=$('#todo');if(!el)return;if(cur||!auth().user||auth().role==='viewer'){el.innerHTML='';return}
  const me=auth().user,cards=[],now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),dn=LS.get('todoDone')||{};
  [now.getHours()<20?today():tmrw()].forEach(d=>{const lab=d===today()?'Today':'Tomorrow',items=[];const st=SCHED[d];
   if(st){(st.all?st.all.items:[]).concat(((st.users||{})[me]||{}).items||[]).forEach(x=>items.push(x))}
@@ -162,9 +162,9 @@ function todo(){const el=$('#todo');if(!el)return;if(cur||!auth().user){el.inner
   const left=items.filter(x=>!dn[x.key]&&!(d===today()&&x.until&&!(x.choose||[]).length&&x.until<hm)&&!((x.choose||[]).length&&x.choose.some(sr=>{const q=all['c'+sr];return q&&q.vby===me&&done(q)>=6})));
   items.length=0;left.forEach(x=>items.push(x));
   if(items.length)cards.push(`<div class="card"><h2>${lab}'s plan${st&&st.all&&st.all.title&&d===today()?' · '+esc(st.all.title):''}</h2><table class="tt">${items.map(x=>`<tr><td style="white-space:nowrap;width:1%">${esc(x.time||'')}</td><td>${esc(x.text||'')}${x.map?` <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.map)}">Map</a>`:''}${(x.choose||[]).length?'<div class="row" style="margin-top:6px;flex-wrap:wrap">'+x.choose.map(sr=>`<button class="p" data-go="${+sr}">${esc(sr+' · '+cName(sr))}</button>`).join('')+'</div>':''}</td><td style="width:1%"><button data-done="${esc(x.key)}" title="Mark done" style="min-height:32px;padding:2px 10px">✓</button></td></tr>`).join('')}</table><p class="mut" style="margin:6px 0 0">Items clear themselves when done: a colony once all 6 sections are complete, a timed item after its time. Tap ✓ to clear one yourself.</p></div>`)});
- el.innerHTML=cards.join('');el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(+b.dataset.go));
+ el.innerHTML=homeScanHtml()+cards.join('');homeScanBind();el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(+b.dataset.go));
  el.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{const o=LS.get('todoDone')||{};o[b.dataset.done]=1;LS.set('todoDone',o);todo()})}
-async function dayPlanView(){const a=auth();cur=null;doc=null;$('#tabs').innerHTML='';$('#todo').innerHTML='';meta();const m=$('#m');let d=tmrw();
+async function dayPlanView(){const a=auth();if(!navLock)history.pushState({plan:1},'');cur=null;doc=null;$('#tabs').innerHTML='';$('#todo').innerHTML='';meta();const m=$('#m');let d=tmrw();
  const draw=async()=>{m.innerHTML='<div class="card"><h2>Day plan</h2><p class="mut">Loading…</p></div>';let j;
   try{const r=await fetch(API+'?action=sched&date='+d+'&token='+encodeURIComponent(tok()));j=await r.json()}catch(e){j={error:'Could not reach the server'}}
   if(!j||!j.users){m.innerHTML=`<div class="card"><h2>Day plan</h2><p>${esc((j&&j.error)||'The plan needs the latest script update.')}</p></div>`;return}
@@ -203,10 +203,28 @@ const PAPER={col:['colId','sub','ward','zone','dist','dda','circle','settle','ro
  p:['plot','lat','lng','street','width','corner','front','area','use','owner','cur','ptype','age','cond','tenure','metro','park','ownship','water','haz','other']};
 let scanRes=null;
 function paperDefs(t){const L=t==='col'?CFD:PFD;return PAPER[t==='col'?'col':'p'].map(k=>k==='lat'?['lat','Latitude']:k==='lng'?['lng','Longitude']:L.find(f=>f[0]===k)).filter(Boolean)}
-function scanHtml(){const code=SHEETCODE[tab];return `<div class="card"><h2>Import the paper form (sheet ${code})</h2><p class="mut">Filled the printed form by hand? Photograph sheet ${code} flat, in good light, the whole page in view. AI reads it, then you check every value before it goes in.</p>
- <div class="row"><button class="p" data-scan="cam" type="button">Take photo of sheet ${code}</button><button data-scan="gal" type="button">Pick from gallery</button></div><div class="n" id="scanmsg"></div><div id="scanout">${scanRes&&scanRes.tab===tab&&scanRes.sr===doc.sr?scanReview():''}</div></div>`}
-function scanBind(){document.querySelectorAll('[data-scan]').forEach(b=>b.onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';if(b.dataset.scan==='cam')i.capture='environment';i.onchange=()=>i.files[0]&&scanRead(i.files[0]);i.click()});
- const ap=$('#scanapply');if(ap)ap.onclick=scanApply}
+function scanHtml(){if(!(scanRes&&scanRes.tab===tab&&scanRes.sr===doc.sr))return '';return `<div class="card" style="border:2px solid var(--acc)"><h2>Paper form import${SCANQ.length?' · '+SCANQ.length+' more page(s) after this':''}</h2><div id="scanout">${scanReview()}</div><div class="row" style="margin-top:6px"><button id="scanskip" type="button">Skip this page</button></div></div>`}
+let SCANQ=[];const TABOF={COL:'col',R1:'r1',R2:'r2',C:'c',I:'i',INS:'n',P1:'r1',P2:'r2',P3:'c',P4:'i',P5:'n'};
+function homeScanHtml(){return `<div class="card"><h2>Import filled paper forms</h2><p class="mut">Photograph each filled sheet (COL, R1, R2, C, I, INS) flat and in good light. AI reads the colony Sr no., the sheet and every value; you check each one before it goes in. You can pick several pages at once.</p>
+ <div class="row"><button class="p" data-hscan="cam" type="button">Take photo of a sheet</button><button data-hscan="gal" type="button">Pick pages from gallery</button></div><div class="n" id="hscanmsg"></div></div>`}
+function homeScanBind(){document.querySelectorAll('[data-hscan]').forEach(b=>b.onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='image/*';if(b.dataset.hscan==='cam')i.capture='environment';else i.multiple=true;i.onchange=()=>i.files.length&&scanHome([...i.files]);i.click()})}
+async function scanHome(files){const msg=t=>{const e=$('#hscanmsg');if(e)e.textContent=t};const fmt=f=>{const ty=f[3]||{};return f[0]+': '+f[1]+(ty.o?' — tick boxes: '+ty.o.join(' / '):'')+(ty.u?' — unit boxes: '+ty.u.join(' / '):'')+(ty.t==='n'?' — number':'')+(ty.t==='date'?' — YYYY-MM-DD':'')};
+ const colL=paperDefs('col').map(fmt).join('\n'),propL=paperDefs('r1').filter(f=>f[0]!=='use').map(fmt).join('\n');const bad=[];
+ for(let n=0;n<files.length;n++){msg('Reading page '+(n+1)+' of '+files.length+'… about half a minute each.');
+  const prompt=`This is a photo of one page of a printed land-value field survey form from Delhi, India, filled in by hand. The sheet code is printed in a box at the top left: COL (colony data) or R1, R2, C, I, INS (one property each). Read what the surveyor wrote or ticked. Do not guess: if a value is blank, crossed out or unreadable, return null and list the key in "unclear".
+Tick boxes: return the ticked option exactly as listed; "Other" with handwriting as "Other: <text>". Numbers as plain digits. Units ticked go in "units". Lat/long as decimal degrees.
+If the sheet is COL use these keys:
+${colL}
+Otherwise (R1/R2/C/I/INS) use these keys:
+${propL}
+Return JSON only: {"sheet":"COL|R1|R2|C|I|INS","colony_sr":"Colony Sr. No as written or null","colony_name":"as written or null","fields":{"key":"value or null"},"units":{"key":"unit"},"unclear":["key"]}`;
+  try{const img=await b64jpeg(files[n],2000);const j=await post({action:'ai',prompt,images:[img]});const r=j.result||{};const code=String(r.sheet||'').toUpperCase().trim(),t=TABOF[code];
+   let sr=parseInt(r.colony_sr);if(!C.find(x=>x[0]===sr)&&r.colony_name){const q=String(r.colony_name).toLowerCase();const hit=C.find(x=>x[2].toLowerCase()===q)||C.find(x=>x[2].toLowerCase().includes(q));if(hit)sr=hit[0]}
+   if(!t||!C.find(x=>x[0]===sr)){bad.push('page '+(n+1)+(t?'':' (sheet code not read)')+(C.find(x=>x[0]===sr)?'':' (colony Sr no. not read)'));continue}
+   SCANQ.push({tab:t,sr,code:code==='P1'?'R1':code,r})}catch(e){bad.push('page '+(n+1)+': '+(e.message||e))}}
+ msg(bad.length?'Could not use '+bad.join('; ')+'. Retake those pages, or open the colony and type the values.':'');nextScan()}
+function nextScan(){scanRes=SCANQ.shift()||null;if(!scanRes){render();return}open(scanRes.sr,scanRes.tab);scrollTo(0,0)}
+function scanBind(){const ap=$('#scanapply');if(ap)ap.onclick=scanApply;const sk=$('#scanskip');if(sk)sk.onclick=()=>{scanRes=null;if(SCANQ.length)nextScan();else render()}}
 async function scanRead(file){const t=tab,code=SHEETCODE[t],defs=paperDefs(t);$('#scanmsg').textContent='Reading sheet '+code+'… this takes about half a minute.';
  const list=defs.map(f=>{const ty=f[3]||{};return f[0]+': '+f[1]+(ty.o?' — tick boxes: '+ty.o.join(' / '):'')+(ty.u?' — unit boxes: '+ty.u.join(' / '):'')+(ty.t==='n'?' — number':'')+(ty.t==='date'?' — date as YYYY-MM-DD':'')}).join('\n');
  const prompt=`This is a photo of one page of a printed land-value field survey form from Delhi, India, filled in by hand. The sheet code printed at the top left should be "${code}". Read what the surveyor wrote or ticked. Do not guess: if a value is blank, crossed out or not readable, return null and list the key in "unclear".
@@ -227,11 +245,11 @@ function scanApply(){const t=scanRes.tab,obj=t==='col'?doc.col:doc.p[t],defs=pap
   if(ty.o&&!ty.o.includes(v)){const m=ty.o.find(o=>o.toLowerCase()===v.toLowerCase());if(m)v=m}
   if(ty.t==='n')v=v.replace(/[^0-9.]/g,'');obj[k]=v;if(inp.dataset.u)obj[k+'U']=inp.dataset.u;n++});
  if(t!=='col'&&obj.lat&&obj.lng&&!obj.gpsSrc)obj.gpsSrc='paper form';if(t==='col'&&!doc.col.hard)doc.col.hard='Yes';
- doc.paperImports=(doc.paperImports||[]).concat([{sheet:scanRes.code,t:new Date().toISOString(),fields:n}]);scanRes=null;queue();render();st('Filled '+n+' field(s) from the paper form')}
+ doc.paperImports=(doc.paperImports||[]).concat([{sheet:scanRes.code,t:new Date().toISOString(),fields:n}]);scanRes=null;queue();render();st('Filled '+n+' field(s) from the paper form');if(SCANQ.length)setTimeout(nextScan,400)}
 const LS={get(k){try{return JSON.parse(localStorage.getItem('nbcc.'+k))}catch(_){return null}},set(k,v){try{localStorage.setItem('nbcc.'+k,JSON.stringify(v))}catch(_){}}};
 function place(){LS.set('place',cur?{sr:cur[0],tab,y:scrollY}:null)}
 const XA='XECUTE Businesses (OPC) Private Limited',scrub=d=>{if(d&&d.col&&/vestian/i.test(d.col.agency||''))d.col.agency=XA;return d};
-function open(sr,t){const c=C.find(x=>x[0]===sr);if(!c)return;cur=c;const dr=LS.get('draft');doc=all['c'+sr]?structuredClone(all['c'+sr]):blank(c);if(doc.col&&/vestian/i.test(doc.col.agency||''))doc.col.agency='XECUTE Businesses (OPC) Private Limited';if(dr&&dr.sr===sr&&(dr.upd||'')>(doc.upd||''))doc=dr;$('#list').hidden=true;$('#q').value='';tab=t||'col';render();place()}
+function open(sr,t){const c=C.find(x=>x[0]===sr);if(!c)return;cur=c;const dr=LS.get('draft');doc=all['c'+sr]?structuredClone(all['c'+sr]):blank(c);if(doc.col&&/vestian/i.test(doc.col.agency||''))doc.col.agency='XECUTE Businesses (OPC) Private Limited';if(dr&&dr.sr===sr&&(dr.upd||'')>(doc.upd||''))doc=dr;$('#list').hidden=true;$('#q').value='';tab=t||'col';if(!navLock)history.pushState({sr,tab},'');render();place()}
 addEventListener('scroll',()=>{clearTimeout(place.t);place.t=setTimeout(place,300)},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)place()});
 function meta(){$('#meta').innerHTML=cur?`<span>Sr <b>${cur[0]}</b></span><span><b>${esc(cur[2])}</b></span><span>Ward <b>${esc(cur[1])}</b></span><span>Cluster <b>${esc(cur[3])}</b></span><span>${done(doc)}/6 sections done</span>`:'Pick a colony to start.'}
@@ -239,7 +257,13 @@ function tabs(){const t=[['col','Colony'],...P.map(x=>[x[0],x[1]]),['plan','Rout
  const nv=$('#tabs');if(!cur){nv.innerHTML='';return}
  if(nv.children.length!==t.length)nv.innerHTML=t.map(([k,l])=>`<button data-t="${k}">${l}<i></i></button>`).join('');
  [...nv.children].forEach(bt=>{const k=bt.dataset.t;bt.classList.toggle('on',tab===k);bt.querySelector('i').textContent=ok(doc.p[k])?'✓':''})}
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;render();scrollTo(0,0);place()}});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;history.pushState({sr:cur[0],tab},'');render();scrollTo(0,0);place()}});
+/* Phone back button moves between app screens instead of leaving the app. */
+let navLock=false;
+function goHome(){cur=null;doc=null;scanRes=null;$('#tabs').innerHTML='';$('#m').innerHTML='';meta();todo();scrollTo(0,0)}
+history.replaceState({home:1},'');
+addEventListener('popstate',e=>{const st=e.state||{};navLock=true;try{const fb=$('#fb');if(fb)fb.remove();$('#list').hidden=true;
+ if(st.sr&&C.find(x=>x[0]===st.sr)){if(cur&&cur[0]===st.sr){tab=st.tab||'col';render();scrollTo(0,0)}else open(st.sr,st.tab)}else if(st.plan)dayPlanView();else goHome()}finally{navLock=false}});
 function field(f,obj,pre){const [k,l,desk,ty={t:'x'},note='']=f,v=obj[k]??ty.d??'',id=pre+k;let inp;
  if(ty.t==='h')return `<h3 style="margin:22px 0 2px;font-size:15px;text-transform:none;border-bottom:1px solid var(--ln);padding-bottom:4px">${esc(l)}</h3>${note?`<div class="n">${esc(note)}</div>`:''}`;
  if(ty.t==='s')inp=`<select id="${id}" data-k="${k}"><option value=""></option>${ty.o.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
@@ -544,7 +568,7 @@ function queue(){stampVisit();doc.upd=new Date().toISOString();LS.set('draft',do
 function save(){const d=structuredClone(doc);db.doc('surveys/c'+d.sr).set(d).then(()=>{st('Saved on phone');status()})}
 all=LS.get('all')||{};Object.values(all).forEach(scrub);
 {const pl=LS.get('place');if(pl&&pl.sr){open(pl.sr,pl.tab);requestAnimationFrame(()=>scrollTo(0,pl.y||0))}}
-function gate(on){$('#gate').hidden=!on;if(on)setTimeout(()=>$('#lu').focus(),50);who()}
+function gate(on){$('#gate').hidden=!on;if(on)setTimeout(()=>$('#lu').focus(),50);who();todo()}
 function who(){const a=auth();$('#who').innerHTML=a.user?`Signed in as <b>${esc(a.user)}</b> (${esc(a.role)}) · <button id="fbb" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Feedback</button> <button id="out" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Sign out</button>${a.role==='test'?' · Test login: entries go to TEST tabs':''}${a.role==='viewer'?' · View only: changes are not sent':''}`:'';const fb=$('#fbb');if(fb)fb.onclick=fbOpen;const o=$('#out');if(o)o.onclick=()=>{LS.set('auth',null);gate(true)}}
 $('#loginf').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter||$('#loginf button');b.disabled=true;$('#lerr').textContent='';
  try{if(!API)throw new Error('App not connected to the Sheet yet');const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'login',user:$('#lu').value,pass:$('#lp').value})});const j=await r.json();if(j.error)throw new Error(j.error);
