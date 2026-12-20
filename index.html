@@ -321,7 +321,7 @@ function exp(a){const ds=Object.values(all).sort((x,y)=>x.sr-y.sr);const rows=a.
  const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a2.download=name;document.body.appendChild(a2);a2.click();a2.remove();st('Downloaded '+name)}
 function show(csv){const t=$('#csvout');t.hidden=false;t.value=csv;$('#expn').textContent='Download not available here: copy the text below into a .csv file.';t.select()}
 // ---- standalone storage: phone first, then Google Sheet via Apps Script ----
-const API=new URLSearchParams(location.search).get('api')||LS.get('api')||"";
+const API=new URLSearchParams(location.search).get('api')||LS.get('api')||"https://script.google.com/macros/s/AKfycbx2Uhdew-PEw1TWU7iUEVUUa5Bw3Xpirnblo27AHFlek9WtcNE5AUeqgSEkhbLkOJGPFA/exec";
 if(new URLSearchParams(location.search).get('api'))LS.set('api',API);
 const auth=()=>LS.get('auth')||{};const tok=()=>auth().token||'';
 const idb=new Promise((ok,no)=>{try{const r=indexedDB.open('nbcc',1);r.onupgradeneeded=()=>r.result.createObjectStore('ph');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});
