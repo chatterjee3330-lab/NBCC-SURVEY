@@ -85,7 +85,7 @@ const CF=[
 ['evid','Evidence Base',0,SEL(['Broker','Property portal','Sale deed','Other'])],['evidRef','Evidence Reference / Details',0,{t:'ta'},'e.g. broker names and numbers, listing links. Photo links are added on export'],
 ['h3','Sign-off',0,{t:'h'}],
 ['surveyor','Name of Surveyor',0,SEL(['Vipin Gothwal','Dewarshi Gupta','Itika Atri','Vandana','Meming Yangfo','Rahul Kumar Jha','Saikat Chatterjee','Other'])],
-['agency','Name of Survey Agency',0,{t:'x',d:'Vestian Global Workplace Services Pvt Ltd'}],['date','Survey Date',0,{t:'date'}],
+['agency','Name of Survey Agency',0,{t:'x',d:'XECUTE Businesses (OPC) Private Limited'}],['date','Survey Date',0,{t:'date'}],
 ['hard','Hard-copy form completed',0,SEL(['Yes','No']),'Every colony and property is also recorded on the paper form. The app is a value addition'],['remarks','Remarks',0,{t:'ta'}]];
 const CFD=CF.filter(f=>!(f[3]&&f[3].t==='h'));
 const PF=[
@@ -134,7 +134,7 @@ function pre(k){const c=cd();return c?(k==='i'?c.I:k==='n'?c.N:null):null}
 let db=null,assets=null,sample=null,downloads=null,user=null,cur=null,doc=null,tab='col',all={},saveT=null,saving=Promise.resolve();
 const st=t=>{const e=$('#st');e.textContent=t;e.classList.add('on');clearTimeout(st.t);st.t=setTimeout(()=>e.classList.remove('on'),2200)};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function blank(c){return{sr:c[0],ward:c[1],colony:c[2],cluster:c[3],col:{ward:c[1],agency:'Vestian Global Workplace Services Pvt Ltd',date:today()},p:Object.fromEntries(P.map(x=>[x[0],{use:x[2],photos:[]}])),cand:[],colPhotos:[]}}
+function blank(c){return{sr:c[0],ward:c[1],colony:c[2],cluster:c[3],col:{ward:c[1],agency:'XECUTE Businesses (OPC) Private Limited',date:today()},p:Object.fromEntries(P.map(x=>[x[0],{use:x[2],photos:[]}])),cand:[],colPhotos:[]}}
 // colony search
 $('#q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase(),l=$('#list');if(!v){l.hidden=true;return}
  const r=C.filter(c=>(c[2]+' '+c[1]+' '+c[0]).toLowerCase().includes(v)).slice(0,60);
@@ -182,7 +182,8 @@ async function dayPlanView(){const a=auth();cur=null;doc=null;$('#tabs').innerHT
 $('#dayplan').addEventListener('click',()=>{$('#list').hidden=true;dayPlanView()});
 const LS={get(k){try{return JSON.parse(localStorage.getItem('nbcc.'+k))}catch(_){return null}},set(k,v){try{localStorage.setItem('nbcc.'+k,JSON.stringify(v))}catch(_){}}};
 function place(){LS.set('place',cur?{sr:cur[0],tab,y:scrollY}:null)}
-function open(sr,t){const c=C.find(x=>x[0]===sr);if(!c)return;cur=c;const dr=LS.get('draft');doc=all['c'+sr]?structuredClone(all['c'+sr]):blank(c);if(dr&&dr.sr===sr&&(dr.upd||'')>(doc.upd||''))doc=dr;$('#list').hidden=true;$('#q').value='';tab=t||'col';render();place()}
+const XA='XECUTE Businesses (OPC) Private Limited',scrub=d=>{if(d&&d.col&&/vestian/i.test(d.col.agency||''))d.col.agency=XA;return d};
+function open(sr,t){const c=C.find(x=>x[0]===sr);if(!c)return;cur=c;const dr=LS.get('draft');doc=all['c'+sr]?structuredClone(all['c'+sr]):blank(c);if(doc.col&&/vestian/i.test(doc.col.agency||''))doc.col.agency='XECUTE Businesses (OPC) Private Limited';if(dr&&dr.sr===sr&&(dr.upd||'')>(doc.upd||''))doc=dr;$('#list').hidden=true;$('#q').value='';tab=t||'col';render();place()}
 addEventListener('scroll',()=>{clearTimeout(place.t);place.t=setTimeout(place,300)},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)place()});
 function meta(){$('#meta').innerHTML=cur?`<span>Sr <b>${cur[0]}</b></span><span><b>${esc(cur[2])}</b></span><span>Ward <b>${esc(cur[1])}</b></span><span>Cluster <b>${esc(cur[3])}</b></span><span>${done(doc)}/6 sections done</span>`:'Pick a colony to start.'}
@@ -452,7 +453,7 @@ function annex(a,ds){
   const ph=(p.photos||[]).map(plink).filter(Boolean).join(' ');
   rows.push([n,c.colId||d.sr,(c.colId||d.sr)+'-'+SLOT[k],c.visit,p.plot,p.lat?+p.lat:'',p.lng?+p.lng:'',p.street,p.widthM||p.width,p.corner,cv(p,'front'),cv(p,'depth'),cv(p,'area'),use,ov(p,'owner'),ov(p,'cur'),p.ptype==='Other'?'Other':p.ptype,p.ptype==='Other'?p.ptypeOther:'',p.age,p.cond,p.tenure,cv(p,'metro'),cv(p,'park'),p.ownship,ov(p,'water'),p.haz,ch,p.circleRate,p.askRate,ov(p,'src'),p.mktRate,ov(p,'mktSrc'),[p.mktHow,ph?'Photos: '+ph:''].filter(Boolean).join(' | '),c.agency,c.date,p.remarks])}));
  return rows}
-function exp(a){const ds=Object.values(all).sort((x,y)=>x.sr-y.sr);const rows=a.startsWith('an')?annex(a,ds):rowsFor(a,ds),name={an2:'Annexure-II colony-wise.csv',an3:'Annexure-III land parcels.csv',csv1:'colony-wise.csv',csv2:'property-wise.csv',csv3:'broker-wise.csv'}[a];
+function exp(a){const ds=Object.values(all).map(scrub).sort((x,y)=>x.sr-y.sr);const rows=a.startsWith('an')?annex(a,ds):rowsFor(a,ds),name={an2:'Annexure-II colony-wise.csv',an3:'Annexure-III land parcels.csv',csv1:'colony-wise.csv',csv2:'property-wise.csv',csv3:'broker-wise.csv'}[a];
  const csv=rows.map(r=>r.map(q).join(',')).join('\n');
  const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a2.download=name;document.body.appendChild(a2);a2.click();a2.remove();st('Downloaded '+name)}
 function show(csv){const t=$('#csvout');t.hidden=false;t.value=csv;$('#expn').textContent='Download not available here: copy the text below into a .csv file.';t.select()}
@@ -478,7 +479,7 @@ async function sync(){if(syncing||!API||!navigator.onLine||!tok()||auth().role==
   for(const id of keys){const v=await tx('readonly',s=>s.get(id));if(v.up)continue;
    const d=all['c'+v.sr];const j=await post({action:'photo',name:`${v.sr}_${id}.jpg`,data:await b64(v.blob)});v.up=j.url;await tx('readwrite',s=>s.put(v,id));n++;
    if(d){setUrl(d,id,j.url);dirty.add(d.sr)}}
-  for(const sr of [...dirty]){const d=all['c'+sr];if(!d){dirty.delete(sr);continue}
+  for(const sr of [...dirty]){const d=scrub(all['c'+sr]);if(!d){dirty.delete(sr);continue}
    if(hasLocal(d))continue;await post({action:'save',doc:d,rows:{colony:rowsFor('csv1',[d]),props:rowsFor('csv2',[d]),brokers:rowsFor('csv3',[d]),annex2:annex('an2',[d]),annex3:annex('an3',[d])}});dirty.delete(sr);n++}
   LS.set('dirty',[...dirty]);LS.set('all',all);status();if(n&&cur&&!document.activeElement.matches('input,select,textarea')&&!pending){const y=scrollY;render();scrollTo(0,y)}}
  catch(err){status('Not synced yet: '+(err.message||'offline'))}
@@ -489,11 +490,11 @@ function hasLocal(d){let h=false;eachPhoto(d,p=>{if(!p.url)h=true});return h}
 const kick=()=>{clearTimeout(kick.t);kick.t=setTimeout(sync,800)};
 function status(msg){const n=dirty.size;$('#sync').textContent=msg||(!API?'Not connected to the Sheet yet':n?`${n} colony update(s) waiting to send`:'All entries sent to the Sheet ✓')}
 addEventListener('online',kick);setInterval(sync,30000);
-async function pull(){if(!API)return;try{const r=await fetch(API+'?action=list&token='+encodeURIComponent(tok()));const L=await r.json();if(!Array.isArray(L)){if(L.error&&/log in/i.test(L.error))gate(true);return}L.forEach(d=>{const k='c'+d.sr;if(!dirty.has(d.sr)&&(!all[k]||(d.upd||'')>(all[k].upd||'')))all[k]=d;if(cur&&cur[0]===d.sr&&(d.upd||'')>(doc.upd||''))doc=structuredClone(d)});LS.set('all',all);if(cur&&!document.activeElement.matches('input,select,textarea')&&!pending){const y=scrollY;render();scrollTo(0,y)}}catch(_){}}
+async function pull(){if(!API)return;try{const r=await fetch(API+'?action=list&token='+encodeURIComponent(tok()));const L=await r.json();if(!Array.isArray(L)){if(L.error&&/log in/i.test(L.error))gate(true);return}L.forEach(d=>{scrub(d);const k='c'+d.sr;if(!dirty.has(d.sr)&&(!all[k]||(d.upd||'')>(all[k].upd||'')))all[k]=d;if(cur&&cur[0]===d.sr&&(d.upd||'')>(doc.upd||''))doc=structuredClone(d)});LS.set('all',all);if(cur&&!document.activeElement.matches('input,select,textarea')&&!pending){const y=scrollY;render();scrollTo(0,y)}}catch(_){}}
 function stampVisit(){const a=auth(),me=a.user;if(doc.vby||!me||a.role==='viewer')return;const mx=Math.max(0,...Object.values(all).filter(d=>d.sr!==doc.sr&&d.vby===me).map(d=>+(d.col&&d.col.visit)||0));doc.vby=me;doc.col.visit=String(mx+1);const e=$('#c_visit');if(e)e.value=doc.col.visit}
 function queue(){stampVisit();doc.upd=new Date().toISOString();LS.set('draft',doc);all['c'+doc.sr]=structuredClone(doc);meta();tabs();clearTimeout(saveT);saveT=setTimeout(save,600)}
 function save(){const d=structuredClone(doc);db.doc('surveys/c'+d.sr).set(d).then(()=>{st('Saved on phone');status()})}
-all=LS.get('all')||{};
+all=LS.get('all')||{};Object.values(all).forEach(scrub);
 {const pl=LS.get('place');if(pl&&pl.sr){open(pl.sr,pl.tab);requestAnimationFrame(()=>scrollTo(0,pl.y||0))}}
 function gate(on){$('#gate').hidden=!on;if(on)setTimeout(()=>$('#lu').focus(),50);who()}
 function who(){const a=auth();$('#who').innerHTML=a.user?`Signed in as <b>${esc(a.user)}</b> (${esc(a.role)}) · <button id="out" style="min-height:32px;padding:2px 10px;background:#222;color:#fff;border-color:#444">Sign out</button>${a.role==='test'?' · Test login: entries go to TEST tabs':''}${a.role==='viewer'?' · View only: changes are not sent':''}`:'';const o=$('#out');if(o)o.onclick=()=>{LS.set('auth',null);gate(true)}}
