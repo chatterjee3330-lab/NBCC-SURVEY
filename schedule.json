@@ -1,0 +1,11 @@
+{
+  "2026-12-20": {
+    "all": {
+      "title": "Mock survey day",
+      "items": [
+        {"time": "1:30 PM", "until": "14:15", "text": "Meet at Saravana Bhavan, Connaught Place, for lunch", "map": "Saravana Bhavan Connaught Place New Delhi"},
+        {"time": "2:00–2:30 PM", "text": "Start the mock survey. Pick one colony:", "choose": [86, 85]}
+      ]
+    }
+  }
+}
