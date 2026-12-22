@@ -92,7 +92,7 @@ const PF=[
 ['plot','Property / Plot No',0,{t:'x'},'','plot_no'],['addr','Address (as seen on site)',0,{t:'x'},'','address'],
 ['h4','Plot and access',0,{t:'h'}],
 ['street','Street Type',0,SEL(['Arterial','Sub-Arterial','Collector','Local Roads']),'','road_type'],
-['width','Street Width',0,SEL(['< 3 m','3–5 m','5–10 m','> 10 m']),'','road_width'],
+['width','Street Width',0,SEL(['< 3 m','3–5 m','5–10 m','10–15 m','15–20 m','> 20 m']),'','road_width'],
 ['widthM','Abutting road width (m), if paced',0,{t:'n'},'Optional, for Annexure III'],
 ['corner','Corner Plot',0,SEL(['Yes','No']),'','corner'],
 ['front','Plot Frontage',0,{t:'n',u:['Meter','Feet']},'Tentative eye estimation','frontage_m'],
@@ -103,14 +103,14 @@ const PF=[
 ['subst','If this use is not present in the colony: use covered instead',0,SEL(['Not needed','Residential','Commercial','Industrial','Institutional']),'As per the NIQ, cover a commensurate parcel of another use within the colony. Do not go to the nearest one outside'],
 ['indType','Industry Type (if Industrial)',0,SEL(['Welding / fabrication','Automobile / workshop','Garments / textile','Printing','Food processing','Warehouse','Electrical / electronics','Other manufacturing','Other'])],
 ['instType','Institution Type (if Institutional)',0,SEL(['Preschool','School','College','Coaching centre','Health - clinic','Health - nursing home','Health - hospital','Community / religious','Other'])],
-['owner','Owner Type',0,SEL(['Individual','Private company','Government','Other'])],
+['owner','Owner Type',0,SEL(['Individual','Private company','Institution owned by private','Government'])],
 ['cur','Current Use Category',0,SEL(['Vacant','In use','Other']),'','current_use'],
 ['ptype','Property Type',0,SEL(['Vacant land','Building','Other']),'','property_type'],
 ['storeys','No. of storeys (e.g. G+1+½)',0,{t:'x'},'','storeys'],
 ['bua','Built-up Area',0,{t:'n',u:['Sq.mt','Sq.ft']}],
 ['age','Building Age (years)',0,{t:'n'},'','building_age_years'],
 ['cond','Building Condition',0,SEL(['Good','Avg','Bad']),'','condition'],
-['tenure','Tenure and Title Status',0,SEL(['Freehold','Leasehold'])],
+['tenure','Tenure and Title Status',0,SEL(['Freehold','Leasehold','GPA (Unorganized colonies)'])],
 ['ownship','Type of Ownership',0,SEL(['Freehold','Leasehold'])],
 ['h6','Surroundings',0,{t:'h'}],
 ['metro','Distance from nearest Metro',0,{t:'n',u:['Meter','Feet']}],['park','Distance from nearest Park',0,{t:'n',u:['Meter','Feet']}],
@@ -266,7 +266,7 @@ addEventListener('popstate',e=>{const st=e.state||{};navLock=true;try{const fb=$
  if(st.sr&&C.find(x=>x[0]===st.sr)){if(cur&&cur[0]===st.sr){tab=st.tab||'col';render();scrollTo(0,0)}else open(st.sr,st.tab)}else if(st.plan)dayPlanView();else goHome()}finally{navLock=false}});
 function field(f,obj,pre){const [k,l,desk,ty={t:'x'},note='']=f,v=obj[k]??ty.d??'',id=pre+k;let inp;
  if(ty.t==='h')return `<h3 style="margin:22px 0 2px;font-size:15px;text-transform:none;border-bottom:1px solid var(--ln);padding-bottom:4px">${esc(l)}</h3>${note?`<div class="n">${esc(note)}</div>`:''}`;
- if(ty.t==='s')inp=`<select id="${id}" data-k="${k}"><option value=""></option>${ty.o.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ if(ty.t==='s')inp=`<select id="${id}" data-k="${k}"><option value=""></option>${ty.o.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}${v&&!ty.o.includes(v)?`<option value="${esc(v)}" selected>${esc(v)} (old option)</option>`:''}</select>`;
  else if(ty.t==='ta')inp=`<textarea id="${id}" data-k="${k}">${esc(v)}</textarea>`;
  else inp=`<input id="${id}" data-k="${k}" type="${ty.t==='n'?'number':ty.t==='tel'?'tel':ty.t==='date'?'date':'text'}" ${ty.t==='n'?'inputmode="decimal" step="any"':''} value="${esc(v)}"${ty.ro?' readonly style="background:#f1f1f1"':''}>`;
  const un=ty.u?`<select data-k="${k}U" aria-label="${esc(l)} unit" style="margin-top:6px;max-width:140px">${ty.u.map(o=>`<option${(obj[k+'U']||ty.u[0])===o?' selected':''}>${o}</option>`).join('')}</select>`:'';
@@ -350,7 +350,7 @@ async function analyse(b){const p=doc.p[tab];b.disabled=true;b.textContent='Anal
   if(!imgs.length)throw new Error('the photos are not stored on this device; take them again here');
   const prompt=`You are assisting a land-value field surveyor in Delhi, India. Look at the attached photo(s) of one ${p.use||''} property in colony "${doc.colony}" and estimate the following. Use Indian urban context (typical DDA / unauthorised-regularised colony plots, lanes, sq.m). Give a value and a confidence (low/medium/high) for each. If something is not visible, value null.
 Also read any house / plot number plate, name board or sign: give the plot or house number exactly as written, and the address text (block, pocket, road, colony) as written; null if nothing is legible. Never invent digits.
-Return JSON only, shape: {"plot_no":{"value":"B-12","confidence":"high"},"address":{"value":"B-12, Block B, Lajpat Nagar-II","confidence":"medium"},"building_age_years":{"value":"10-15","confidence":"low"},"storeys":{...},"frontage_m":{...},"plot_area_sqm":{...},"road_type":{"value":"one of Arterial|Sub-Arterial|Collector|Local Roads"},"road_width":{"value":"one of < 3 m|3–5 m|5–10 m|> 10 m"},"corner":{"value":"Yes|No"},"condition":{"value":"Good|Avg|Bad"},"property_type":{"value":"Vacant land|Building"},"current_use":{"value":"Vacant|In use"},"encroachment":{"value":"Yes|No"},"shops":{"value":"Yes|No"},"notes":"one sentence on the visual cues used (e.g. car widths, door widths, facade materials)"}
+Return JSON only, shape: {"plot_no":{"value":"B-12","confidence":"high"},"address":{"value":"B-12, Block B, Lajpat Nagar-II","confidence":"medium"},"building_age_years":{"value":"10-15","confidence":"low"},"storeys":{...},"frontage_m":{...},"plot_area_sqm":{...},"road_type":{"value":"one of Arterial|Sub-Arterial|Collector|Local Roads"},"road_width":{"value":"one of < 3 m|3–5 m|5–10 m|10–15 m|15–20 m|> 20 m"},"corner":{"value":"Yes|No"},"condition":{"value":"Good|Avg|Bad"},"property_type":{"value":"Vacant land|Building"},"current_use":{"value":"Vacant|In use"},"encroachment":{"value":"Yes|No"},"shops":{"value":"Yes|No"},"notes":"one sentence on the visual cues used (e.g. car widths, door widths, facade materials)"}
 For frontage use a single number in metres, plot area a single number in sq.m, storeys a single number, age a range like 10-15. Base road width on reference objects such as cars (~1.7 m wide) and two-wheelers.`;
   const v=await sample.json(prompt,{images:imgs,modelTier:'default'});p.ai={v,t:new Date().toISOString()};queue()}
  catch(err){p.ai={err:'AI analysis failed: '+(err.message||err.code)}}
@@ -394,7 +394,7 @@ const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"'
 function rowsFor(a,ds){let rows,name;
  if(a==='csv1'){rows=[['Sr','Colony','Cluster',...CFD.map(f=>f[1]),'Brokers consulted','Broker names / mobiles','Entrance photos']];ds.forEach(d=>rows.push([d.sr,d.colony,d.cluster,...CFD.map(f=>d.col[f[0]]==='Other'?'Other: '+(d.col[f[0]+'Other']||''):d.col[f[0]]),(d.brokers||[]).length,(d.brokers||[]).map(b=>(b.name||b.firm||'?')+' '+(b.mob||'')).join('; '),(d.colPhotos||[]).map(p=>(p.url||'')).join(' ')]));name='colony-wise.csv'}
  else if(a==='csv3'){rows=[['Sr','Colony','Broker #',...BF.map(f=>f[1]),'Photos']];ds.forEach(d=>(d.brokers||[]).forEach((b,i)=>rows.push([d.sr,d.colony,i+1,...BF.map(f=>b[f[0]]),(b.photos||[]).map(p=>(p.url||'')).join(' ')])));name='broker-wise.csv'}
- else{rows=[['Sr','Colony','Ward','Slot','Lat','Long','GPS source',...PFD.map(f=>f[1]+(f[3]&&f[3].u?' ('+f[3].u[0]+' unless noted)':'')),'AI age','AI frontage','AI area','AI road width','Photos']];ds.forEach(d=>P.forEach(([k,l])=>{const p=d.p[k],v=(p.ai&&p.ai.v)||{};rows.push([d.sr,d.colony,d.ward,l,p.lat,p.lng,p.gpsSrc,...PFD.map(f=>(p[f[0]]==='Other'?'Other: '+(p[f[0]+'Other']||''):p[f[0]])+(f[3]&&f[3].u&&p[f[0]]&&p[f[0]+'U']&&p[f[0]+'U']!==f[3].u[0]?' '+p[f[0]+'U']:'')),v.building_age_years?.value,v.frontage_m?.value,v.plot_area_sqm?.value,v.road_width?.value,p.photos.map(x=>(x.url||'')).join(' ')])}));name='property-wise.csv'}
+ else{rows=[['Sr','Colony','Ward','Slot','Lat','Long','GPS source',...PFD.map(f=>f[1]+(f[3]&&f[3].u?' ('+f[3].u[0]+' unless noted)':'')),'AI age','AI frontage','AI area','AI road width','Photos']];ds.forEach(d=>P.forEach(([k,l])=>{const p=d.p[k],v=(p.ai&&p.ai.v)||{};rows.push([d.sr,d.colony,d.ward,l,p.lat,p.lng,p.gpsSrc,...PFD.map(f=>(p[f[0]]==='Other'?'Other: '+(p[f[0]+'Other']||''):(p[f[0]]??''))+(f[3]&&f[3].u&&p[f[0]]&&p[f[0]+'U']&&p[f[0]+'U']!==f[3].u[0]?' '+p[f[0]+'U']:'')),v.building_age_years?.value,v.frontage_m?.value,v.plot_area_sqm?.value,v.road_width?.value,p.photos.map(x=>(x.url||'')).join(' ')])}));name='property-wise.csv'}
  return rows}
 const plink=p=>p.url||(typeof thumb==='function'?'':location.origin+'/_blob/'+p.id);
 const ov=(o,k)=>o[k]==='Other'?'Other: '+(o[k+'Other']||''):(o[k]??'');
